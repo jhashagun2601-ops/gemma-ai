@@ -151,11 +151,19 @@ def _generate_on_gpu(
     thread = Thread(target=_generate)
     thread.start()
 
-    chunks: list[str] = []
+    accumulated = ""
     try:
-        for text in streamer:
-            chunks.append(text)
-            accumulated = "".join(chunks)
+        for chunk in streamer:
+            # TextIteratorStreamer normally yields *deltas* (" Here are"), but on
+            # this stack it yields the *cumulative* text so far ("Here are"). A
+            # plain "".join(chunks) is only right for deltas -- given cumulative
+            # chunks it re-appends the whole prefix every step, producing the
+            # "Here Here are Here are three" looping seen in the UI. Detect which
+            # contract we're getting and handle both.
+            if chunk.startswith(accumulated) and len(chunk) > len(accumulated):
+                accumulated = chunk
+            else:
+                accumulated += chunk
             yield _strip_special_tokens(accumulated) if thinking else accumulated
     finally:
         # Reclaim the worker thread on every exit path: normal completion, client
