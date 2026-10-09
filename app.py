@@ -225,8 +225,14 @@ def generate(
     repetition_penalty: float = 1.0,
     thinking: bool = False,
 ) -> Iterator[str]:
-    """Completion entry point for the OpenAI-compatible API."""
-    yield from _generate_on_gpu(
+    """Completion entry point for the OpenAI-compatible API (yields deltas)."""
+    # `_generate_on_gpu` yields cumulative snapshots, because the Gradio Chatbot
+    # assigns the whole string on every update. The OpenAI contract wants
+    # *deltas* instead (callers either "".join(...) the generator or forward each
+    # item as a stream chunk). Feeding snapshots to a delta consumer re-appends
+    # the prefix every step, producing "Here Here are Here are three" looping.
+    previous = ""
+    for snapshot in _generate_on_gpu(
         inputs=_build_inputs(messages, thinking),
         max_new_tokens=int(max_new_tokens),
         thinking=thinking,
@@ -234,7 +240,14 @@ def generate(
         top_p=top_p,
         top_k=int(top_k),
         repetition_penalty=repetition_penalty,
-    )
+    ):
+        if snapshot.startswith(previous):
+            delta = snapshot[len(previous):]
+        else:
+            delta = snapshot  # unexpected reset; resend rather than drop text
+        previous = snapshot
+        if delta:
+            yield delta
 
 
 # --------------------------------------------------------------------------- #
