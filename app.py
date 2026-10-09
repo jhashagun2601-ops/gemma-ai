@@ -11,6 +11,7 @@ from transformers import AutoModelForMultimodalLM, AutoProcessor, BatchFeature, 
 from transformers.generation.streamers import TextIteratorStreamer
 
 from openai_api import add_openai_routes
+from ui_theme import HEADER_HTML, OWUI_CSS, owui_theme
 
 MODEL_ID = os.environ.get("MODEL_ID", "huihui-ai/Huihui-gemma-4-31B-it-abliterated")
 
@@ -418,19 +419,14 @@ def chat(
 # --------------------------------------------------------------------------- #
 # UI
 # --------------------------------------------------------------------------- #
-CSS = """
-.gradio-container { max-width: 100% !important; }
-#owui-sidebar { background: var(--block-background-fill); border-right: 1px solid var(--border-color-primary); }
-#owui-title { font-weight: 600; margin-bottom: 0.25rem; }
-#owui-sub { color: var(--body-text-color-subdued); font-size: 0.85rem; margin-bottom: 0.75rem; }
-"""
+CSS = OWUI_CSS
 
 with gr.Blocks(title="Gemma 4 31B Abliterated", fill_height=True) as demo:
     # Per-browser persistence: encrypted localStorage, no server-side store.
     store = gr.BrowserState(EMPTY_STORE, storage_key="gemma31b_chats")
 
-    with gr.Sidebar(label="Chats", open=True, width=300):
-        gr.Markdown("### Chats", elem_id="owui-title")
+    with gr.Sidebar(label="Chats", open=True, width=300, elem_id="owui-sidebar"):
+        gr.Markdown("Chats", elem_id="owui-brand")
         new_btn = gr.Button("＋  New chat", variant="primary", size="sm")
         chat_list = gr.Dropdown(
             choices=_chat_choices(EMPTY_STORE),
@@ -442,24 +438,22 @@ with gr.Blocks(title="Gemma 4 31B Abliterated", fill_height=True) as demo:
             delete_btn = gr.Button("Delete", size="sm", variant="stop")
         gr.Markdown(
             "History is saved in this browser only — it is not stored on the server.",
-            elem_id="owui-sub",
+            elem_id="owui-note",
         )
 
-    gr.Markdown("## Gemma 4 31B Abliterated")
-    gr.Markdown(
-        f"`{ACTIVE_ID}` · 4-bit NF4 on ZeroGPU · uncensored abliteration of Google's Gemma 4 31B"
-    )
+    gr.HTML(HEADER_HTML.format(model=ACTIVE_ID))
 
     chatbot = gr.Chatbot(
         height=560,
         layout="bubble",
+        elem_id="owui-chat",
         buttons=["copy", "copy_all"],
         # Gradio lifts anything between these tags into its own collapsible
         # "Reasoning" bubble, so we stream raw text with the delimiters intact.
         reasoning_tags=[(THINKING_START, THINKING_END)],
     )
 
-    with gr.Row():
+    with gr.Row(elem_id="owui-composer"):
         msg = gr.Textbox(
             placeholder="Send a message…  (Enter to send, Shift+Enter for newline)",
             show_label=False,
@@ -469,12 +463,12 @@ with gr.Blocks(title="Gemma 4 31B Abliterated", fill_height=True) as demo:
             scale=8,
             autofocus=True,
         )
-        send = gr.Button("Send", variant="primary", scale=1, min_width=90)
+        send = gr.Button("↑", variant="primary", scale=0, min_width=38, elem_id="owui-send")
 
     with gr.Row():
         clear_btn = gr.Button("Clear view", size="sm", variant="secondary")
 
-    with gr.Accordion("Settings", open=False):
+    with gr.Accordion("Settings", open=False, elem_id="owui-settings"):
         thinking = gr.Checkbox(
             value=False,
             label="Show reasoning",
@@ -528,7 +522,7 @@ add_openai_routes(demo.app, model_id=MODEL_ID, generate_fn=generate)
 if __name__ == "__main__":
     demo.launch(
         _app=demo.app,
-        theme=gr.themes.Soft(),
-        css=CSS,           # Gradio 6 moved css off the Blocks constructor
+        theme=owui_theme(),
+        css=CSS,
         ssr_mode=False,
     )
